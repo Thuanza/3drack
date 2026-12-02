@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rack 3D</title>
+<style>
+:root{--bg:#10151c;--panel:#171e28;--line:#2a3544;--tx:#e6edf5;--mut:#8b9bb0;--ac:#35c2a1;--warn:#ff9a2e;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;background:var(--bg);color:var(--tx);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+aside{width:290px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+h1{font-size:16px;margin:0}
+h2{font-size:13px;margin:0 0 6px;color:var(--mut);font-weight:600}
+.pal{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grp{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:#141a23}
+.grp summary{cursor:pointer;padding:8px 10px;font-size:13px;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center;border-radius:8px}
+.grp summary::-webkit-details-marker{display:none}
+.grp summary::after{content:'▾';color:var(--mut)}
+.grp:not([open]) summary::after{content:'▸'}
+.grp summary:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.grp .pal{padding:0 8px 8px}
+.it{background:#1e2733;border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;cursor:grab;user-select:none;font-size:12px}
+.it:hover{border-color:var(--ac)}
+.it b{display:block;font-size:22px;font-weight:400}
+.it i{display:block;font-style:normal;color:var(--mut)}
+button,select{background:#1e2733;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--ac)}
+button:focus-visible,select:focus-visible,input:focus-visible,.it:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button.on{background:var(--ac);color:#04251d;border-color:var(--ac)}
+button.del{border-color:#6b3030;color:#ff8a8a}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+label{display:block;font-size:12px;color:var(--mut);margin-top:6px}
+input[type=text],input[type=number]{width:100%;background:#0e131a;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+#props{display:none;position:absolute;top:12px;right:12px;width:250px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;box-shadow:0 8px 24px #0008}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ph h2{margin:0;color:var(--tx);font-size:14px}
+.ph button{padding:2px 8px}
+#stats{background:#0e131a;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+#stats div+div{margin-top:3px}
+.bad{color:var(--bad)}.ok{color:var(--ac)}
+#hint{font-size:12px;color:var(--mut);margin:8px 0 0}
+main{flex:1;position:relative;min-width:0}
+#view{position:absolute;inset:0}
+#status{position:absolute;left:12px;bottom:10px;background:#10151cd9;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--mut);pointer-events:none}
+@media(max-width:700px){body{flex-direction:column}aside{width:100%;height:46vh;border-right:0;border-bottom:1px solid var(--line)}main{flex:1}#props{top:auto;bottom:44px;left:12px;right:12px;width:auto}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Tủ rack 3D</h1>
+  <section id="stats"></section>
+  <section>
+    <h2>Tủ và góc nhìn</h2>
+    <div class="row">
+      <select id="sU" aria-label="Chiều cao tủ"><option value="12">12U</option><option value="22" selected>22U</option><option value="27">27U</option><option value="42">42U</option></select>
+      <button id="bFront">Mặt trước</button>
+      <button id="bPersp">Góc chéo</button>
+      <button id="bDoor">Cửa tủ</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="bSave">Lưu JSON</button>
+      <button id="bLoad">Mở JSON</button>
+      <button id="bClear">Xóa hết</button>
+    </div>
+    <input type="file" id="file" accept=".json" hidden>
+    <p id="hint">Lăn chuột để zoom vào đúng điểm con trỏ đang chỉ. Kéo thiết bị lên xuống để đổi vị trí U. Chuột trái xoay, chuột phải di chuyển. Bấm thiết bị để sửa ở ô bên phải.</p>
+  </section>
+  <section>
+    <h2>Thiết bị (bấm hoặc kéo vào tủ)</h2>
+    <div id="pal"></div>
+  </section>
+</aside>
+<main><div id="view"></div><div id="status">Sẵn sàng</div>
+  <section id="props">
+    <div class="ph"><h2 id="pTitle">Thuộc tính</h2><button id="bClose" aria-label="Đóng">✕</button></div>
+    <label for="iName">Tên</label><input type="text" id="iName">
+    <label for="iIp">Địa chỉ IP</label><input type="text" id="iIp" placeholder="vd: 192.168.1.1">
+    <label for="iU">Vị trí U (số U thấp nhất)</label><input type="number" id="iU" min="1">
+    <label for="iW" id="lW">Công suất (W)</label><input type="number" id="iW" min="0">
+    <div class="row" style="margin-top:12px"><button id="bDel" class="del">Xóa thiết bị</button></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// h = số U, d = độ sâu (m), w = công suất tiêu thụ (UPS: công suất cấp tối đa)
+const DEV={
+  ups:{icon:'🔋',label:'UPS rack',h:2,d:.6,w:1200,name:'UPS-01',ip:'192.168.0.5'},
+  nas:{icon:'💾',label:'NAS rack 12 khay',h:2,d:.55,w:120,name:'NAS-01',ip:'192.168.0.20'},
+  fg60f:{icon:'🛡️',label:'FortiGate 60F',h:1,d:.26,w:20,name:'FG-60F',ip:'192.168.1.99'},
+  fg100f:{icon:'🔥',label:'FortiGate 100F',h:1,d:.3,w:40,name:'FG-100F',ip:'192.168.0.99'},
+  sw:{icon:'🔀',label:'Aruba 1960 PoE',h:1,d:.3,w:60,name:'SW-1960',ip:'192.168.0.2'},
+  server:{icon:'🖧',label:'Server 1U',h:1,d:.65,w:250,name:'SRV-01',ip:'192.168.0.30'},
+  patch:{icon:'🔌',label:'Patch panel 24 cổng',h:1,d:.1,w:0,name:'Patch-01',ip:''},
+  pdu:{icon:'⚡',label:'PDU 8 ổ cắm',h:1,d:.1,w:0,name:'PDU-01',ip:''},
+  isp:{icon:'🌐',label:'Module nhà mạng (ONT)',h:1,d:.25,w:15,name:'ONT-ISP',ip:'192.168.100.1'},
+  router:{icon:'📶',label:'Router',h:1,d:.3,w:30,name:'RTR-01',ip:'192.168.0.1'},
+  odf:{icon:'🧵',label:'ODF cáp quang',h:1,d:.2,w:0,name:'ODF-01',ip:''},
+  fan:{icon:'🌀',label:'Khay quạt',h:1,d:.2,w:30,name:'Fan-01',ip:''},
+  kvm:{icon:'⌨️',label:'KVM / màn hình',h:1,d:.45,w:20,name:'KVM-01',ip:''},
+  cable:{icon:'🪢',label:'Thanh quản lý cáp',h:1,d:.08,w:0,name:'Cable-mgr',ip:''},
+  blank:{icon:'▭',label:'Tấm che trống',h:1,d:.02,w:0,name:'Blank',ip:''}
+};
+const U=.04445,BASE=.05,FZ=.47,DW=.483;
+const $=id=>document.getElementById(id);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.3},o));
+
+// ---- Mặt trước thiết bị (vẽ bằng canvas) ----
+function drawFront(d){
+  const df=DEV[d.type],H=178*df.h,W=1932,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const R=(a,b,w,h,col)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};
+  const T=(s,a,b,sz,col,wt)=>{x.fillStyle=col;x.font=(wt||'')+' '+sz+'px Segoe UI,Arial';x.fillText(s,a,b)};
+  const t=d.type,light=t==='sw'||t==='isp',cy=H/2;
+  R(0,0,W,H,{fg60f:'#262b32',fg100f:'#262b32',sw:'#cfd3d8',nas:'#20252b',ups:'#1b1f24',patch:'#2c2c2c',pdu:'#15181c',server:'#2b2f36',blank:'#1b1e22',isp:'#e9edf1',router:'#1f2a38',odf:'#2c2c2c',cable:'#1b1e22',fan:'#20252b',kvm:'#1f2329'}[t]);
+  R(0,0,70,H,light?'#b9bec5':'#14181d');R(W-70,0,70,H,light?'#b9bec5':'#14181d');
+  for(let i=0;i<df.h;i++)[35,W-35].forEach(cx=>{x.fillStyle='#050608';x.beginPath();x.arc(cx,i*178+89,12,0,7);x.fill()});
+  const fg=light?'#1c2128':'#e6edf5',sub=light?'#4a5563':'#8b9bb0';
+  if(t!=='blank'){
+    T(df.label,110,cy-(df.h>1?52:56),24,sub);
+    T(d.name,110,cy+(d.ip?-4:16),46,fg,'bold');
+    if(d.ip)T(d.ip,110,cy+44,32,sub);
+  }
+  const port=(a,b,w,h,f,s)=>{R(a,b,w,h,s||'#6b7280');R(a+3,b+3,w-6,h-6,f)};
+  if(t==='fg60f'||t==='fg100f'){
+    const n=t==='fg60f'?10:16;R(760,16,520,8,'#3fbf5a');R(110,H-26,60,10,'#da291c');
+    for(let i=0;i<n;i++)port(760+i*(t==='fg60f'?100:68),cy-22,t==='fg60f'?70:52,44,(t==='fg100f'&&i>=12)?'#2fa0ff':'#0b0e12','#9aa4b0');
+  }else if(t==='sw'){
+    for(let r=0;r<2;r++)for(let i=0;i<12;i++)port(760+i*76,36+r*60,58,40,'#30363d');
+    for(let i=0;i<4;i++)port(1700+i*36,60,28,40,'#2fa0ff');
+    R(0,H-14,W,14,'#ff8300');
+  }else if(t==='nas'){
+    for(let r=0;r<2;r++)for(let i=0;i<6;i++){const a=480+i*208,b=39+r*148;R(a,b,190,130,'#39414b');R(a+20,b+100,150,8,'#1a1e23');R(a+164,b+14,10,10,'#3fbf5a')}
+  }else if(t==='ups'){
+    R(700,60,560,H-120,'#071a12');T('230 V    LOAD 35 %',740,cy+16,46,'#4cff9a');
+    [1400,1500,1600].forEach(cx=>{x.fillStyle='#2d343c';x.beginPath();x.arc(cx,cy,24,0,7);x.fill()});
+    R(1720,cy-6,12,12,'#3fbf5a');R(0,H-12,W,12,'#2a6fdb');
+  }else if(t==='patch'){
+    for(let i=0;i<24;i++){const a=620+i*52+(i>=12?40:0);port(a,86,40,46,'#050607','#777');T(String(i+1),a+8,70,18,sub)}
+  }else if(t==='pdu'){
+    for(let i=0;i<8;i++)port(760+i*120,47,84,84,'#000','#666');R(1760,cy-30,60,60,'#c0392b');
+  }else if(t==='server'){
+    for(let i=0;i<4;i++){const a=760+i*200;R(a,29,190,120,'#39414b');R(a+14,cy+30,160,6,'#1a1e23');R(a+160,40,10,10,'#3fbf5a')}
+  }else if(t==='isp'){
+    R(0,H-12,W,12,'#e5462c');R(760,cy-24,80,48,'#2a6fdb');R(776,cy-12,48,24,'#101820');T('FIBER',760,cy+46,18,sub);
+    ['PWR','PON','LOS','LAN'].forEach((s,i)=>{const a=1000+i*140;x.fillStyle=i===2?'#8a8f96':'#3fbf5a';x.beginPath();x.arc(a,cy-4,10,0,7);x.fill();T(s,a-18,cy+34,18,sub)});
+    for(let i=0;i<4;i++)port(1600+i*80,cy-20,58,40,'#0b0e12','#888');
+  }else if(t==='router'){
+    R(760,16,300,8,'#2fa0ff');
+    for(let i=0;i<8;i++)port(760+i*96,cy-22,66,44,'#0b0e12','#9aa4b0');
+    for(let i=0;i<2;i++)port(1600+i*70,cy-22,56,44,'#2fa0ff');
+  }else if(t==='odf'){
+    for(let i=0;i<12;i++){const a=620+i*92;R(a,cy-30,34,60,'#1a2a3a');R(a+40,cy-30,34,60,'#1a2a3a');R(a+10,cy-20,14,14,'#d6c04a');R(a+50,cy-20,14,14,'#d6c04a');T(String(i+1),a+22,cy+50,18,sub)}
+  }else if(t==='fan'){
+    x.lineWidth=5;x.strokeStyle='#8b9bb0';
+    for(let i=0;i<4;i++){const cx=900+i*260;x.fillStyle='#0b0e12';x.beginPath();x.arc(cx,cy,64,0,7);x.fill();
+      for(let k=0;k<6;k++){x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+52*Math.cos(k*1.047),cy+52*Math.sin(k*1.047));x.stroke()}}
+  }else if(t==='kvm'){
+    R(700,26,720,H-52,'#05080c');R(710,36,700,H-72,'#0f2a4a');T('KVM   1  2  3  4',760,cy+14,40,'#6fb8ff');
+    for(let i=0;i<4;i++)R(1560+i*60,cy-16,40,32,'#39414b');
+  }else if(t==='cable'){
+    for(let i=0;i<10;i++)R(560+i*140,cy-24,100,48,'#0e1013');R(560,cy-4,1380-160,8,'#000');
+  }else{for(let i=0;i<6;i++)R(300+i*260,cy-4,180,8,'#2a2f36')}
+  const tx=new THREE.CanvasTexture(c);tx.anisotropy=8;return tx;
+}
+function railTex(N){
+  const c=document.createElement('canvas');c.width=40;c.height=N*40;const x=c.getContext('2d');
+  x.fillStyle='#262c34';x.fillRect(0,0,40,N*40);x.font='20px Segoe UI,Arial';x.textAlign='center';x.textBaseline='middle';
+  for(let k=1;k<=N;k++){const y=(N-k)*40;x.fillStyle='#3a424d';x.fillRect(0,y,40,2);x.fillStyle='#9fb0c4';x.fillText(k,20,y+21)}
+  return new THREE.CanvasTexture(c);
+}
+
+// ---- Cảnh 3D ----
+const view=$('view'),status=$('status');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x10151c);
+const cam=new THREE.PerspectiveCamera(45,1,.05,100);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.enableZoom=false;ctl.maxPolarAngle=Math.PI/2.02;
+scene.add(new THREE.HemisphereLight(0xcfe4ff,0x1a2230,1));
+const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(2,4,5);scene.add(sun);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4,64),new THREE.MeshBasicMaterial({color:0x151c26}));floor.rotation.x=-Math.PI/2;floor.raycast=()=>{};scene.add(floor);
+const grid=new THREE.GridHelper(8,32,0x35c2a1,0x24303f);grid.position.y=.001;grid.material.transparent=true;grid.material.opacity=.35;scene.add(grid);
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(view);resize();
+
+// ---- Tủ rack ----
+let N=22,rackG=null,door=null,doorOn=false;
+const rackH=()=>BASE*2+N*U;
+function buildRack(){
+  if(rackG)scene.remove(rackG);
+  rackG=new THREE.Group();const H=rackH(),fr=M(0x1b2027,{metalness:.5});
+  const noRay=o=>{o.raycast=()=>{};return o};
+  [[-.29,-.46],[.29,-.46],[-.29,.46],[.29,.46]].forEach(([px,pz])=>{const p=new THREE.Mesh(new THREE.BoxGeometry(.04,H,.04),fr);p.position.set(px,H/2,pz);rackG.add(noRay(p))});
+  [BASE/2,H-BASE/2].forEach(y=>{const p=new THREE.Mesh(new THREE.BoxGeometry(.62,BASE,1.02),fr);p.position.set(0,y,0);rackG.add(noRay(p))});
+  [-.2615,.2615].forEach(px=>{const r=new THREE.Mesh(new THREE.BoxGeometry(.035,N*U,.02),M(0x262c34));r.position.set(px,BASE+N*U/2,.45);rackG.add(noRay(r))});
+  const nm=new THREE.Mesh(new THREE.PlaneGeometry(.035,N*U),new THREE.MeshBasicMaterial({map:railTex(N)}));nm.position.set(-.2615,BASE+N*U/2,.461);rackG.add(noRay(nm));
+  const gl=(w,h,op)=>noRay(new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:0x7fb2e0,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false})));
+  const sL=gl(.92,H-BASE*2,.07);sL.rotation.y=Math.PI/2;sL.position.set(-.29,H/2,0);
+  const sR=sL.clone();sR.raycast=()=>{};sR.position.x=.29;
+  const bk=gl(.58,H-BASE*2,.1);bk.position.set(0,H/2,-.46);
+  rackG.add(sL,sR,bk);
+  door=new THREE.Group();const dg=gl(.58,H-BASE*2,.16);door.add(dg);
+  const hd=noRay(new THREE.Mesh(new THREE.BoxGeometry(.02,.2,.02),M(0x9aa4b0)));hd.position.set(.25,0,.01);door.add(hd);
+  door.position.set(0,H/2,.5);door.visible=doorOn;rackG.add(door);
+  scene.add(rackG);
+}
+function preset(kind){
+  const H=rackH(),t=new THREE.Vector3(0,H/2,0);ctl.target.copy(t);
+  if(kind==='front')cam.position.set(0,H/2,H*1.3+.7);else cam.position.set(H*.75+.8,H*.7+.3,H*1.1+1.2);
+}
+
+// ---- Thiết bị ----
+const devs=new Map();let sel=null,nid=1;
+function occ(ex){const a=[];devs.forEach(d=>{if(d!==ex)for(let i=0;i<DEV[d.type].h;i++)a[d.u+i]=1});return a}
+function fits(u,h,ex){if(!(u>=1)||u+h-1>N)return false;const a=occ(ex);for(let i=0;i<h;i++)if(a[u+i])return false;return true}
+function findSlot(h,bottom){let r=0;for(let u=1;u+h-1<=N;u++)if(fits(u,h)){if(bottom)return u;r=u}return r}
+const devH=d=>DEV[d.type].h*U-.002;
+function place(d){d.g.position.set(0,BASE+(d.u-1)*U+devH(d)/2+.001,FZ)}
+function setFront(d){
+  if(d.fm.material.map)d.fm.material.map.dispose();
+  d.fm.material.map=drawFront(d);d.fm.material.needsUpdate=true;
+}
+function addDev(type,u,o={}){
+  const df=DEV[type],id='d'+nid++,h=devH({type});
+  const d={id,type,u,name:o.name??df.name,ip:o.ip??df.ip,w:o.w??df.w};
+  const g=new THREE.Group();g.userData.id=id;
+  const body=new THREE.Mesh(new THREE.BoxGeometry(.44,h,df.d),M(0x2b3038));body.position.z=-df.d/2;g.add(body);
+  d.fm=new THREE.Mesh(new THREE.PlaneGeometry(DW,h),new THREE.MeshBasicMaterial());d.fm.position.z=.001;g.add(d.fm);
+  const o2=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(DW+.012,h+.01,df.d+.01)),new THREE.LineBasicMaterial({color:0x4cc2ff}));
+  o2.position.z=-df.d/2;o2.visible=false;o2.name='sel';o2.raycast=()=>{};g.add(o2);
+  d.g=g;setFront(d);place(d);scene.add(g);devs.set(id,d);return d;
+}
+function delDev(d){scene.remove(d.g);devs.delete(d.id);if(sel===d)sel=null}
+function clearAll(){[...devs.values()].forEach(delDev);sel=null;refresh()}
+
+// ---- Thống kê và bảng thuộc tính ----
+function stats(){
+  let used=0,load=0,cap=0;
+  devs.forEach(d=>{used+=DEV[d.type].h;if(d.type==='ups')cap+=d.w;else load+=d.w});
+  const pct=cap?Math.round(load/cap*100):0,cls=!cap?'':pct>80?'bad':'ok';
+  $('stats').innerHTML='<div>Đã dùng <b>'+used+'/'+N+'U</b>, còn trống '+(N-used)+'U</div>'+
+    '<div>Tải thiết bị: <b>'+load+' W</b></div>'+
+    '<div>'+(cap?'Công suất UPS: <b>'+cap+' W</b>, tải <b class="'+cls+'">'+pct+'%</b>':'Chưa có UPS trong tủ')+'</div>';
+}
+function refresh(){
+  devs.forEach(d=>d.g.getObjectByName('sel').visible=(d===sel));
+  $('props').style.display=sel?'block':'none';
+  if(sel){
+    $('pTitle').textContent=DEV[sel.type].label+' ('+DEV[sel.type].h+'U)';
+    $('iName').value=sel.name;$('iIp').value=sel.ip;$('iU').value=sel.u;$('iW').value=sel.w;
+    $('lW').textContent=sel.type==='ups'?'Công suất UPS (W)':'Công suất tiêu thụ (W)';
+  }
+  stats();
+}
+$('iName').oninput=e=>{if(sel){sel.name=e.target.value;setFront(sel)}};
+$('iIp').oninput=e=>{if(sel){sel.ip=e.target.value;setFront(sel)}};
+$('iW').oninput=e=>{if(sel){sel.w=Math.max(0,+e.target.value||0);stats()}};
+$('iU').onchange=e=>{
+  if(!sel)return;const u=Math.round(+e.target.value);
+  if(fits(u,DEV[sel.type].h,sel)){sel.u=u;place(sel);status.textContent='Đã chuyển '+sel.name+' đến U'+u}
+  else{status.textContent='Vị trí U'+u+' bị trùng hoặc ngoài tủ';e.target.value=sel.u}
+};
+$('bDel').onclick=()=>{if(sel){delDev(sel);refresh()}};
+addEventListener('keydown',e=>{
+  if(/INPUT|SELECT/.test(e.target.tagName))return;
+  if(e.key==='Delete'||e.key==='Backspace'){if(sel){delDev(sel);refresh()}}
+  if(e.key==='Escape'){sel=null;refresh()}
+});
+
+// ---- Chọn và kéo thiết bị ----
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2(),fplane=new THREE.Plane(new THREE.Vector3(0,0,1),-FZ);
+function setMouse(e){const r=renderer.domElement.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(mouse,cam)}
+function pickDev(){
+  const h=ray.intersectObjects([...devs.values()].map(d=>d.g),true);
+  for(const x of h){let o=x.object;while(o&&!o.userData.id)o=o.parent;if(o)return devs.get(o.userData.id)}
+  return null;
+}
+function uAt(h){const p=new THREE.Vector3();if(!ray.ray.intersectPlane(fplane,p))return null;return Math.round((p.y-BASE-h*U/2)/U)+1}
+let drag=null;const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;setMouse(e);const d=pickDev();sel=d;
+  if(d){const u=uAt(DEV[d.type].h);drag={d,off:u===null?0:d.u-u};ctl.enabled=false}
+  refresh();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;setMouse(e);const h=DEV[drag.d.type].h,u=uAt(h);if(u===null)return;
+  const nu=Math.max(1,Math.min(N-h+1,u+drag.off));
+  if(nu!==drag.d.u&&fits(nu,h,drag.d)){drag.d.u=nu;place(drag.d);$('iU').value=nu}
+});
+addEventListener('pointerup',()=>{if(drag){drag=null;ctl.enabled=true}});
+// Zoom về đúng điểm dưới con trỏ: dời cả camera và tâm xoay về điểm đó
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();setMouse(e);
+  const p=new THREE.Vector3(),hits=ray.intersectObjects([...devs.values()].map(d=>d.g),true);
+  if(hits.length)p.copy(hits[0].point);else if(!ray.ray.intersectPlane(fplane,p))p.copy(ctl.target);
+  const f=Math.min(Math.max(Math.exp(e.deltaY*(e.ctrlKey?.01:.0015)),.3),3);
+  const nd=cam.position.distanceTo(ctl.target)*f;
+  if((f<1&&nd<.2)||(f>1&&nd>14))return;
+  cam.position.sub(p).multiplyScalar(f).add(p);
+  ctl.target.sub(p).multiplyScalar(f).add(p);
+},{passive:false});
+$('bClose').onclick=()=>{sel=null;refresh()};
+
+// ---- Bảng chọn thiết bị ----
+const CATS=[
+  ['Đường truyền và bảo mật',['isp','router','fg60f','fg100f']],
+  ['Chuyển mạch và đấu nối',['sw','patch','odf']],
+  ['Máy chủ và lưu trữ',['server','nas','kvm']],
+  ['Nguồn và làm mát',['ups','pdu','fan']],
+  ['Phụ kiện',['cable','blank']]
+];
+CATS.forEach(([title,keys],ci)=>{
+  const det=document.createElement('details'),sm=document.createElement('summary'),box=document.createElement('div');
+  det.className='grp';det.open=ci<2;sm.textContent=title+' ('+keys.length+')';box.className='pal';
+  det.append(sm,box);$('pal').appendChild(det);
+  keys.forEach(k=>{
+  const v=DEV[k],el=document.createElement('div');el.className='it';el.draggable=true;el.tabIndex=0;
+  el.innerHTML='<b>'+v.icon+'</b>'+v.label+'<i>'+v.h+'U</i>';box.appendChild(el);
+  el.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',k));
+  const add=()=>{
+    const u=findSlot(v.h,k==='ups'||k==='nas');
+    if(!u){status.textContent='Tủ không còn đủ chỗ trống '+v.h+'U';return}
+    sel=addDev(k,u);refresh();status.textContent='Đã thêm '+v.label+' tại U'+u;
+  };
+  el.addEventListener('click',add);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();add()}});
+  });
+});
+view.addEventListener('dragover',e=>e.preventDefault());
+view.addEventListener('drop',e=>{
+  e.preventDefault();const k=e.dataTransfer.getData('text/plain');if(!DEV[k])return;
+  setMouse(e);const h=DEV[k].h;let u=uAt(h);
+  if(u!==null)u=Math.max(1,Math.min(N-h+1,u));
+  if(u===null||!fits(u,h))u=findSlot(h,false);
+  if(!u){status.textContent='Tủ không còn đủ chỗ trống '+h+'U';return}
+  sel=addDev(k,u);refresh();status.textContent='Đã thêm '+DEV[k].label+' tại U'+u;
+});
+
+// ---- Thanh công cụ ----
+$('bFront').onclick=()=>preset('front');
+$('bPersp').onclick=()=>preset('persp');
+$('bDoor').onclick=()=>{doorOn=!doorOn;door.visible=doorOn;$('bDoor').classList.toggle('on',doorOn)};
+$('sU').onchange=e=>{
+  const n=+e.target.value;
+  if([...devs.values()].some(d=>d.u+DEV[d.type].h-1>n)){status.textContent='Không thu nhỏ được: có thiết bị nằm ngoài '+n+'U';e.target.value=N;return}
+  N=n;buildRack();devs.forEach(place);preset('persp');refresh();
+};
+$('bClear').onclick=()=>{if(confirm('Xóa toàn bộ thiết bị trong tủ?'))clearAll()};
+$('bSave').onclick=()=>{
+  const o={rackU:N,devices:[...devs.values()].map(d=>({type:d.type,name:d.name,ip:d.ip,u:d.u,w:d.w}))};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));
+  a.download='rack-layout.json';a.click();URL.revokeObjectURL(a.href);
+};
+$('bLoad').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{
+    const o=JSON.parse(r.result);clearAll();N=[12,22,27,42].includes(o.rackU)?o.rackU:22;$('sU').value=N;buildRack();
+    o.devices.forEach(d=>DEV[d.type]&&fits(d.u,DEV[d.type].h)&&addDev(d.type,d.u,d));
+    preset('persp');refresh();status.textContent='Đã mở '+f.name;
+  }catch(err){status.textContent='File JSON không hợp lệ'}};
+  r.readAsText(f);e.target.value='';
+};
+
+// ---- Sơ đồ mẫu ----
+buildRack();
+[['ups',1],['nas',3],['pdu',5],['fan',6],['cable',16],['odf',17],['isp',18,{name:'ONT-FPT'}],['fg60f',19,{name:'FG-60F'}],['fg100f',20,{name:'FG-100F'}],['sw',21],['patch',22]].forEach(([t,u,o])=>addDev(t,u,o));
+preset('persp');refresh();
+
+(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam)})();
+</script>
+</body>
+</html>
