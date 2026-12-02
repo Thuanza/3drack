@@ -59,6 +59,7 @@ main{flex:1;position:relative;min-width:0}
       <button id="bDoor">Cửa tủ</button>
     </div>
     <div class="row" style="margin-top:8px">
+      <button id="bShot" class="on">Chụp ảnh</button>
       <button id="bSave">Lưu JSON</button>
       <button id="bLoad">Mở JSON</button>
       <button id="bClear">Xóa hết</button>
@@ -363,6 +364,49 @@ $('file').onchange=e=>{
   }catch(err){status.textContent='File JSON không hợp lệ'}};
   r.readAsText(f);e.target.value='';
 };
+
+// ---- Chụp ảnh mặt trước: render chính diện không méo + bảng tên/IP căn theo từng thiết bị ----
+function shot(){
+  if(!devs.size){status.textContent='Tủ đang trống, chưa có gì để chụp';return}
+  const H=rackH(),ppm=Math.min(2600,3600/H),rw=.68,w=Math.round(rw*ppm),h=Math.round(H*ppm),uPx=U*ppm;
+  const saved=[door.visible,grid.visible,floor.visible],sels=[...devs.values()].map(d=>{const s=d.g.getObjectByName('sel');return [s,s.visible]});
+  door.visible=false;grid.visible=false;floor.visible=false;sels.forEach(([s])=>s.visible=false);
+  const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+  let c;
+  try{
+    r.setPixelRatio(1);r.setSize(w,h,false);
+    const oc=new THREE.OrthographicCamera(-rw/2,rw/2,H,0,.1,10);oc.position.set(0,0,3);oc.lookAt(0,0,0);
+    r.render(scene,oc);
+    const pad=70,top=150,bot=100,LW=1200,xL=pad+w+130;
+    c=document.createElement('canvas');c.width=xL+LW+pad;c.height=top+h+bot;
+    const x=c.getContext('2d');x.fillStyle='#10151c';x.fillRect(0,0,c.width,c.height);
+    x.fillStyle='#e6edf5';x.font='bold 58px Segoe UI,Arial';x.fillText('Mặt trước tủ rack '+N+'U',pad,82);
+    x.fillStyle='#8b9bb0';x.font='30px Segoe UI,Arial';x.fillText(new Date().toLocaleString('vi-VN'),pad,126);
+    x.drawImage(r.domElement,pad,top);
+    const fs1=Math.max(24,Math.min(44,uPx*.36)),fs2=Math.max(19,Math.min(32,uPx*.27));
+    let used=0,load=0,cap=0;
+    [...devs.values()].sort((a,b)=>b.u-a.u).forEach(d=>{
+      const df=DEV[d.type];used+=df.h;if(d.type==='ups')cap+=d.w;else load+=d.w;
+      const cy=top+(H-(BASE+(d.u-1+df.h/2)*U))*ppm,x0=pad+w/2+DW/2*ppm;
+      x.strokeStyle='#35c2a1';x.lineWidth=2;x.beginPath();x.moveTo(x0,cy);x.lineTo(xL-18,cy);x.stroke();
+      x.fillStyle='#35c2a1';x.beginPath();x.arc(x0,cy,6,0,7);x.fill();
+      const rg=df.h>1?'U'+d.u+'–U'+(d.u+df.h-1):'U'+d.u;
+      x.fillStyle='#e6edf5';x.font='bold '+fs1+'px Segoe UI,Arial';x.fillText(rg+'   '+(d.name||df.label),xL,cy-fs2*.15);
+      x.fillStyle='#9fb0c4';x.font=fs2+'px Segoe UI,Arial';x.fillText((d.ip?d.ip+'   |   ':'')+df.label,xL,cy+fs2*1.05);
+    });
+    x.fillStyle='#8b9bb0';x.font='30px Segoe UI,Arial';
+    x.fillText('Đã dùng '+used+'/'+N+'U, tải thiết bị '+load+' W'+(cap?', UPS '+cap+' W ('+Math.round(load/cap*100)+'%)':''),pad,c.height-40);
+  }finally{
+    door.visible=saved[0];grid.visible=saved[1];floor.visible=saved[2];sels.forEach(([s,v])=>s.visible=v);
+    r.dispose();r.forceContextLoss();
+  }
+  c.toBlob(b=>{
+    const a=document.createElement('a'),t=new Date(),p=n=>String(n).padStart(2,'0');
+    a.href=URL.createObjectURL(b);a.download='rack-front-'+t.getFullYear()+p(t.getMonth()+1)+p(t.getDate())+'-'+p(t.getHours())+p(t.getMinutes())+'.png';
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);status.textContent='Đã chụp ảnh '+c.width+'×'+c.height+' px';
+  },'image/png');
+}
+$('bShot').onclick=()=>{try{shot()}catch(err){status.textContent='Không chụp được ảnh: '+err.message}};
 
 // ---- Sơ đồ mẫu ----
 buildRack();
